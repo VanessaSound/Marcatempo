@@ -1,7 +1,7 @@
 <!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gestione presenze</title>
 <style>body{font:18px system-ui,sans-serif;max-width:900px;margin:auto;padding:14px;color:#10243a}button,input,select,textarea{font:inherit;padding:10px;margin:4px}button{cursor:pointer;border-radius:8px;border:1px solid #10243a;background:#fff}
 .go{background:#16804a;color:#fff;border:0}nav button.on{background:#10243a;color:#fff}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border-bottom:1px solid #ccd;padding:8px;text-align:left}label{display:block}[hidden]{display:none}.s{overflow-x:auto}@media print{nav,button,input,select{display:none}}</style>
-<div id="login"><h1>Gestione presenze</h1><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button class="go" id="entra">Entra</button></div>
+<div id="login"><h1>Gestione presenze</h1><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button class="go" id="entra">Entra</button> <button id="coll">Cambia collegamento</button><p id="info"></p></div>
 <div id="app" hidden><nav id="nav"></nav><p id="msg" role="status"></p>
 <section data-n="Oggi"><button id="agg">Aggiorna</button><h3>Situazione di oggi</h3><div class="s"><table id="to"></table></div><h3>Avvisi degli ultimi 7 giorni</h3><div class="s"><table id="ta"></table></div><h3>Timbrature di oggi</h3><div class="s"><table id="tt"></table></div></section>
 <section data-n="Ferie e permessi"><label>Chi <select id="pn"></select></label><label>Dal <input type="date" id="dal"></label><label>Al <input type="date" id="al"> (vuoto = un solo giorno)</label>
@@ -35,7 +35,10 @@ function mese(mm,dip,perm,tim,imp){const A=adesso(),[a,me]=mm.split('-').map(Num
 //FINE
 const $=i=>document.getElementById(i),G=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'],STD='09:00-13:15,16:00-20:00',ore=n=>Math.floor(n/60)+':'+('0'+n%60).slice(-2);
 const giorniFa=n=>{const d=new Date(adesso().g+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
-if(!localStorage.url||!localStorage.anon){localStorage.url=(prompt('Project URL di Supabase')||'').trim().replace(/\/$/,'');localStorage.anon=(prompt('Chiave anon (pubblica)')||'').trim()}
+if(!localStorage.url||!localStorage.anon){localStorage.url=(prompt('Project URL di Supabase')||'').trim().replace(/\/$/,'');localStorage.anon=(prompt('Publishable key (sb_publishable_...)')||'').trim()}
+try{localStorage.url=new URL(localStorage.url).origin}catch(e){}
+$('coll').onclick=()=>{localStorage.removeItem('url');localStorage.removeItem('anon');location.reload()};
+$('info').textContent='Collegato a '+localStorage.url+' con chiave '+localStorage.anon.slice(0,15)+'…';
 const db=supabase.createClient(localStorage.url,localStorage.anon);let dip,perm,imp,tim,ultimoMese;
 G.forEach((g,i)=>$('gg').insertAdjacentHTML('beforeend',`<label>${g} <input id="g${i}" size="26"></label>`));
 const sez=[...document.querySelectorAll('section')];
@@ -79,7 +82,7 @@ $('si').onclick=async()=>{await ok(db.from('impostazioni').update({tr:+$('tr').v
 async function pulisci(){const[y,m,d]=adesso().g.split('-').map(Number),lim=new Date(Date.UTC(y,m-1-(d>=10?0:1),1)).toISOString().slice(0,7),r=await db.storage.from('foto').list('',{limit:100});
  for(const f of r.data||[])if(!f.id&&/^\d{4}-\d{2}$/.test(f.name)&&f.name<lim)for(;;){const l=await db.storage.from('foto').list(f.name,{limit:100});if(!l.data||!l.data.length)break;await db.storage.from('foto').remove(l.data.map(x=>f.name+'/'+x.name))}}
 async function avvia(){$('login').hidden=true;$('app').hidden=false;await carica();pulisci().catch(()=>{})}
-$('entra').onclick=async()=>{const r=await db.auth.signInWithPassword({email:$('em').value,password:$('pw').value});if(r.error)return alert('Email o password errate');avvia()};
+$('entra').onclick=async()=>{const r=await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value}).catch(e=>({error:e}));if(r.error)return alert('Accesso non riuscito: '+r.error.message);avvia()};
 $('esci').onclick=async()=>{await db.auth.signOut();location.reload()};
 db.auth.getSession().then(r=>{if(r.data.session)avvia()});
 </script></html>
