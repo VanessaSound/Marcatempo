@@ -3,24 +3,36 @@
 video{width:min(320px,80vw);height:22vh;object-fit:cover;transform:scaleX(-1);border-radius:10px}#c{display:block;margin:6px auto;width:220px;font-size:30px;text-align:center}
 #k{display:grid;grid-template-columns:repeat(3,84px);gap:6px;justify-content:center}button{font-size:22px;padding:10px}
 .b{margin:8px;color:#fff;background:#16804a;border:0;border-radius:8px;width:140px}.u{background:#a4481a}
-#msg{font-size:26px;font-weight:700;padding:12px;border-radius:10px;min-height:1.4em}.ok{background:#16804a;color:#fff}.no{background:#c0211f;color:#fff}</style>
-<div id="ora"></div><video id="v" autoplay playsinline muted></video><input id="c" type="password" readonly placeholder="Codice"><div id="k"></div>
+#msg{font-size:26px;font-weight:700;padding:12px;border-radius:10px;min-height:1.4em}.ok{background:#16804a;color:#fff}.no{background:#c0211f;color:#fff}html,body{background:#000;color:#bbb;min-height:100%}#k button,#imp,button[onclick]{background:#111;color:#bbb;border:1px solid #333;border-radius:8px}
+#c{background:#000;color:#ddd;border:1px solid #333}.b{background:#0d5c33}.u{background:#7a3512}
+#buio{position:fixed;inset:0;background:#000;z-index:9}#buio[hidden]{display:none}#mini{position:absolute;color:#444;font-size:34px}</style>
+<div id="buio" hidden><div id="mini"></div></div><div id="ora"></div><video id="v" autoplay playsinline muted></video><input id="c" type="password" readonly placeholder="Codice"><div id="k"></div>
 <button class="b" data-t="E">Entrata</button><button class="b u" data-t="U">Uscita</button><div id="msg" role="status"></div><small id="diag"></small><br>
 <button onclick="document.documentElement.requestFullscreen()">Schermo intero</button> <button id="imp">Impostazioni</button>
 <script>
 const $=i=>document.getElementById(i);let occupato=false,timer;
-function imposta(){const u=prompt('Project URL di Supabase',localStorage.url||''),a=prompt('Chiave anon (pubblica)',localStorage.anon||''),k=prompt('Chiave del tablet',localStorage.chiave||'');if(u)localStorage.url=u.trim().replace(/\/$/,'');if(a)localStorage.anon=a.trim();if(k)localStorage.chiave=k.trim()}
+function imposta(){const u=prompt('Project URL di Supabase',localStorage.url||''),a=prompt('Publishable key (sb_publishable_...)',localStorage.anon||''),k=prompt('Chiave del tablet',localStorage.chiave||'');if(u)localStorage.url=u.trim().replace(/\/$/,'');if(a)localStorage.anon=a.trim();if(k)localStorage.chiave=k.trim()}
 $('imp').onclick=imposta;if(!localStorage.url)imposta();
-const chiama=o=>fetch(localStorage.url+'/functions/v1/timbra',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.anon,apikey:localStorage.anon},body:JSON.stringify({chiave:localStorage.chiave,...o})}).then(r=>r.json());
+const chiama=o=>fetch(localStorage.url+'/functions/v1/timbra',{method:'POST',headers:{'Content-Type':'application/json',apikey:localStorage.anon},body:JSON.stringify({chiave:localStorage.chiave,...o})}).then(r=>r.json());
 setInterval(()=>$('ora').textContent=new Date().toLocaleTimeString('it-IT'),500); // indicativo: l'ora registrata è quella del server
 setInterval(()=>localStorage.url&&chiama({azione:'ping'}).catch(()=>{}),240000);
-navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640}}).then(s=>$('v').srcObject=s).catch(()=>mostra('Consenti la fotocamera','no'));
+function accendi(){navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640}}).then(s=>{if(!$('buio').hidden)return s.getTracks().forEach(t=>t.stop());$('v').srcObject=s}).catch(()=>mostra('Consenti la fotocamera','no'))}
+// dopo 30 secondi senza tocchi: schermo nero e fotocamera spenta; un tocco riattiva
+let riposo;
+function sposta(){const m=$('mini');m.textContent=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});m.style.left=Math.random()*65+'%';m.style.top=Math.random()*85+'%'}
+function dormi(){if(occupato)return sveglia();$('buio').hidden=false;sposta();const s=$('v').srcObject;if(s)s.getTracks().forEach(t=>t.stop());$('v').srcObject=null;$('c').value=''}
+function sveglia(){clearTimeout(riposo);riposo=setTimeout(dormi,30000)}
+function risveglia(){if($('buio').hidden)return;$('buio').hidden=true;accendi();sveglia()}
+setInterval(()=>$('buio').hidden||sposta(),60000);
+document.addEventListener('pointerdown',sveglia);$('buio').onclick=risveglia;
+const resta=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});resta();document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&resta());
+accendi();sveglia();
 for(const n of [1,2,3,4,5,6,7,8,9,'C',0,'⌫']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const c=$('c');c.value=n==='C'?'':n==='⌫'?c.value.slice(0,-1):(c.value+n).slice(0,8)};$('k').append(b)}
 function mostra(t,cl){const m=$('msg');m.textContent=t;m.className=cl||'';clearTimeout(timer);if(t)timer=setTimeout(()=>mostra(''),7000)}
 document.querySelectorAll('.b').forEach(b=>b.onclick=async()=>{const v=$('v');if(occupato||!$('c').value||!v.videoWidth)return;occupato=true;
  const k=document.createElement('canvas');k.width=Math.min(480,v.videoWidth);k.height=Math.round(v.videoHeight*k.width/v.videoWidth);k.getContext('2d').drawImage(v,0,0,k.width,k.height);
  const codice=$('c').value,t0=performance.now();$('c').value='';mostra('Registrazione in corso…');clearTimeout(timer);
  try{const j=await chiama({codice,tipo:b.dataset.t,foto:k.toDataURL('image/jpeg',.6)});$('diag').textContent=`${((performance.now()-t0)/1000).toFixed(1)} s`;
-  if(j.errore)mostra(j.errore,'no');else mostra(`${b.dataset.t==='E'?'Buongiorno':'Arrivederci'}, ${j.nome} · ${j.ora}`,j.male?'no':'ok')}
+  if(j.errore||!j.nome)mostra(j.errore||'NON registrata: '+(j.message||j.msg||j.error||'controlla Impostazioni'),'no');else mostra(`${b.dataset.t==='E'?'Buongiorno':'Arrivederci'}, ${j.nome} · ${j.ora}`,j.male?'no':'ok')}
  catch(e){mostra('Nessuna conferma: controlla in gestione prima di riprovare','no')}occupato=false});
 </script></html>
