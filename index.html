@@ -8,11 +8,14 @@ video{width:min(320px,80vw);height:22vh;object-fit:cover;transform:scaleX(-1);bo
 #buio{position:fixed;inset:0;background:#000;z-index:9}#buio[hidden]{display:none}#mini{position:absolute;text-align:center;color:#666;line-height:1.1;white-space:nowrap}#mini b{display:block;font-size:min(30vw,30vh,230px)}#mini span{font-size:min(5vw,34px);color:#888}</style>
 <div id="buio" hidden><div id="mini"><b></b><span>Tocca lo schermo per riattivare</span></div></div><div id="ora"></div><video id="v" autoplay playsinline muted></video><input id="c" type="password" readonly placeholder="Codice"><div id="k"></div>
 <button class="b" data-t="E">Entrata</button><button class="b u" data-t="U">Uscita</button><div id="msg" role="status"></div><small id="diag"></small><br>
-<button onclick="document.documentElement.requestFullscreen()">Schermo intero</button> <button id="imp">Impostazioni</button>
 <script>
 const $=i=>document.getElementById(i);let occupato=false,timer;
-function imposta(){const u=prompt('Project URL di Supabase',localStorage.url||''),a=prompt('Publishable key (sb_publishable_...)',localStorage.anon||''),k=prompt('Chiave del tablet',localStorage.chiave||'');if(u)localStorage.url=u.trim().replace(/\/$/,'');if(a)localStorage.anon=a.trim();if(k)localStorage.chiave=k.trim()}
-$('imp').onclick=imposta;if(!localStorage.url)imposta();
+function imposta(){const u=prompt('Project URL di Supabase',localStorage.url||''),a=prompt('Publishable key (sb_publishable_...)',localStorage.anon||''),k=prompt('Chiave del tablet (lascia vuoto per non cambiarla)','');if(u)localStorage.url=u.trim().replace(/\/$/,'');if(a)localStorage.anon=a.trim();if(k)localStorage.chiave=k.trim()}
+// impostazioni: digitare il codice riservato sul tastierino
+const CODICE_IMPOSTAZIONI='0003068900';
+// senza app chiosco, il primo tocco porta la pagina a schermo intero
+document.addEventListener('click',()=>document.fullscreenElement||document.documentElement.requestFullscreen?.().catch(()=>{}));
+if(!localStorage.url)imposta();
 const chiama=o=>fetch(localStorage.url+'/functions/v1/timbra',{method:'POST',headers:{'Content-Type':'application/json',apikey:localStorage.anon},body:JSON.stringify({chiave:localStorage.chiave,...o})}).then(r=>r.json());
 setInterval(()=>$('ora').textContent=new Date().toLocaleTimeString('it-IT'),500); // indicativo: l'ora registrata è quella del server
 setInterval(()=>localStorage.url&&chiama({azione:'ping'}).catch(()=>{}),240000);
@@ -27,7 +30,7 @@ setInterval(()=>$('buio').hidden||sposta(),60000);
 document.addEventListener('pointerdown',sveglia);$('buio').onclick=risveglia;
 const resta=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});resta();document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&resta());
 accendi();sveglia();
-for(const n of [1,2,3,4,5,6,7,8,9,'C',0,'⌫']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const c=$('c');c.value=n==='C'?'':n==='⌫'?c.value.slice(0,-1):(c.value+n).slice(0,8)};$('k').append(b)}
+for(const n of [1,2,3,4,5,6,7,8,9,'C',0,'⌫']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const c=$('c');c.value=n==='C'?'':n==='⌫'?c.value.slice(0,-1):(c.value+n).slice(0,10);if(c.value===CODICE_IMPOSTAZIONI){c.value='';imposta()}};$('k').append(b)}
 function mostra(t,cl){const m=$('msg');m.textContent=t;m.className=cl||'';clearTimeout(timer);if(t)timer=setTimeout(()=>mostra(''),7000)}
 document.querySelectorAll('.b').forEach(b=>b.onclick=async()=>{const v=$('v');if(occupato||!$('c').value||!v.videoWidth)return;occupato=true;
  const k=document.createElement('canvas');k.width=Math.min(480,v.videoWidth);k.height=Math.round(v.videoHeight*k.width/v.videoWidth);k.getContext('2d').drawImage(v,0,0,k.width,k.height);
