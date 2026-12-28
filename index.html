@@ -5,8 +5,8 @@ video{width:min(320px,80vw);height:22vh;object-fit:cover;transform:scaleX(-1);bo
 .b{margin:8px;color:#fff;background:#16804a;border:0;border-radius:8px;width:140px}.u{background:#a4481a}
 #msg{font-size:26px;font-weight:700;padding:12px;border-radius:10px;min-height:1.4em}.ok{background:#16804a;color:#fff}.no{background:#c0211f;color:#fff}html,body{background:#000;color:#bbb;min-height:100%}#k button,#imp,button[onclick]{background:#111;color:#bbb;border:1px solid #333;border-radius:8px}
 #c{background:#000;color:#ddd;border:1px solid #333}.b{background:#0d5c33}.u{background:#7a3512}
-#buio{position:fixed;inset:0;background:#000;z-index:9}#buio[hidden]{display:none}#mini{position:absolute;color:#444;font-size:34px}</style>
-<div id="buio" hidden><div id="mini"></div></div><div id="ora"></div><video id="v" autoplay playsinline muted></video><input id="c" type="password" readonly placeholder="Codice"><div id="k"></div>
+#buio{position:fixed;inset:0;background:#000;z-index:9}#buio[hidden]{display:none}#mini{position:absolute;text-align:center;color:#666;line-height:1.1;white-space:nowrap}#mini b{display:block;font-size:min(30vw,30vh,230px)}#mini span{font-size:min(5vw,34px);color:#888}</style>
+<div id="buio" hidden><div id="mini"><b></b><span>Tocca lo schermo per riattivare</span></div></div><div id="ora"></div><video id="v" autoplay playsinline muted></video><input id="c" type="password" readonly placeholder="Codice"><div id="k"></div>
 <button class="b" data-t="E">Entrata</button><button class="b u" data-t="U">Uscita</button><div id="msg" role="status"></div><small id="diag"></small><br>
 <button onclick="document.documentElement.requestFullscreen()">Schermo intero</button> <button id="imp">Impostazioni</button>
 <script>
@@ -19,7 +19,7 @@ setInterval(()=>localStorage.url&&chiama({azione:'ping'}).catch(()=>{}),240000);
 function accendi(){navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640}}).then(s=>{if(!$('buio').hidden)return s.getTracks().forEach(t=>t.stop());$('v').srcObject=s}).catch(()=>mostra('Consenti la fotocamera','no'))}
 // dopo 30 secondi senza tocchi: schermo nero e fotocamera spenta; un tocco riattiva
 let riposo;
-function sposta(){const m=$('mini');m.textContent=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});m.style.left=Math.random()*65+'%';m.style.top=Math.random()*85+'%'}
+function sposta(){const m=$('mini');m.firstChild.textContent=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});m.style.left=Math.random()*Math.max(0,innerWidth-m.offsetWidth)+'px';m.style.top=Math.random()*Math.max(0,innerHeight-m.offsetHeight)+'px'}
 function dormi(){if(occupato)return sveglia();$('buio').hidden=false;sposta();const s=$('v').srcObject;if(s)s.getTracks().forEach(t=>t.stop());$('v').srcObject=null;$('c').value=''}
 function sveglia(){clearTimeout(riposo);riposo=setTimeout(dormi,30000)}
 function risveglia(){if($('buio').hidden)return;$('buio').hidden=true;accendi();sveglia()}
