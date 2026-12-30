@@ -1,6 +1,6 @@
 <!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gestione presenze</title>
 <style>body{font:18px system-ui,sans-serif;max-width:900px;margin:auto;padding:14px;color:#10243a}button,input,select,textarea{font:inherit;padding:10px;margin:4px}button{cursor:pointer;border-radius:8px;border:1px solid #10243a;background:#fff}
-.go{background:#16804a;color:#fff;border:0}nav button.on{background:#10243a;color:#fff}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border-bottom:1px solid #ccd;padding:8px;text-align:left}label{display:block}[hidden]{display:none}.s{overflow-x:auto}@media print{nav,button,input,select{display:none}}</style>
+.go{background:#16804a;color:#fff;border:0}nav button.on{background:#10243a;color:#fff}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{border-bottom:1px solid #ccd;padding:8px;text-align:left}label{display:block}[hidden]{display:none}.s{overflow-x:auto}@media print{nav,button,input,select{display:none}}dialog{width:min(1100px,94vw);max-height:88vh;border:2px solid #10243a;border-radius:12px}dialog td{vertical-align:top;font-size:16px}</style>
 <div id="login"><h1>Gestione presenze</h1><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button class="go" id="entra">Entra</button> <button id="coll">Cambia collegamento</button><p id="info"></p></div>
 <div id="app" hidden><nav id="nav"></nav><p id="msg" role="status"></p>
 <section data-n="Oggi"><button id="agg">Aggiorna</button><h3>Situazione di oggi</h3><div class="s"><table id="to"></table></div><h3>Avvisi degli ultimi 7 giorni</h3><div class="s"><table id="ta"></table></div><h3>Timbrature di oggi</h3><div class="s"><table id="tt"></table></div></section>
@@ -9,6 +9,7 @@
 <section data-n="Aperture straordinarie"><p>Sostituisce l’orario della persona (o di tutti) nel giorno scelto: scrivi l’intera giornata.</p><label>Chi <select id="an"></select></label><label>Giorno <input type="date" id="ag"></label><label>Orario <input id="ao" size="26" value="09:00-13:15,16:00-20:00"></label><label><input type="checkbox" id="as" checked> Le ore oltre l’orario normale sono straordinario</label><button class="go" id="sa">Salva apertura</button><div class="s"><table id="tab_ap"></table></div></section>
 <section data-n="Timbratura dimenticata"><label>Chi <select id="tn"></select></label><label>Giorno <input type="date" id="tg"></label><label>Ora <input type="time" id="th"></label><label>Tipo <select id="ty"><option value="E">Entrata</option><option value="U">Uscita</option></select></label><button class="go" id="st">Aggiungi</button></section>
 <section data-n="Ore del mese"><input type="month" id="mese"><button class="go" id="sm">Mostra</button><button id="csv">Scarica per Excel</button><button onclick="print()">Stampa</button><p>La giornata in corso entra nel saldo solo a fine turno.</p><div class="s"><table id="tm"></table></div></section>
+<dialog id="dlg"><h2 id="dt"></h2><button id="chiudi">Chiudi</button><div class="s"><table id="td"></table></div></dialog>
 <section data-n="Dipendenti"><label>Scegli <select id="ds"></select></label><label>Nome e cognome <input id="dn"></label><label>Codice <input id="dc" maxlength="8"></label><label>Controlli dal <input type="date" id="dd"></label><label><input type="checkbox" id="dat" checked> Attivo</label><div id="gg"></div><button class="go" id="sd">Salva</button>
 <h3>Inserimento di più persone</h3><textarea id="elenco" rows="4" cols="30" placeholder="Un nome e cognome per riga"></textarea><button id="imp">Inserisci con codici casuali</button></section>
 <section data-n="Impostazioni"><label>Tolleranza ritardo (min) <input type="number" id="tr"></label><label>Tolleranza uscita anticipata (min) <input type="number" id="tu"></label><label>Ignora differenze giornaliere fino a (min) <input type="number" id="so"></label><button class="go" id="si">Salva</button><button id="esci">Esci</button></section></div>
@@ -28,13 +29,23 @@ function avvisi(g,ora,dip,perm,tim,imp){const out=[];for(const d of dip.filter(d
  for(const[s,e]of fasce(d,g,perm)){const x=c.filter(([a,b])=>a<e&&b>s),av=t=>out.push([g,d.nome,t,hm(s)+'-'+hm(e)]);
   if(!x.length){if(ora>e)av('ASSENZA');else if(ora>s+imp.tr)av('NON ENTRATO');continue}
   if(x[0][0]>s+imp.tr)av('RITARDO');if(x[x.length-1][1]<e-imp.tu)av('USCITA ANTICIPATA');if(x[x.length-1][1]===9999&&ora>e+60)av('USCITA NON TIMBRATA')}}return out}
+// scostamenti rispetto all'orario: spiegano straordinari e recuperi
+function motivi(f,c){const out=[],min=(n,prima,dopo)=>Math.abs(n)+' min '+(n<0?prima:dopo);
+ f.forEach(([s,e],j)=>{const x=c.filter(([a,b])=>a<e&&b>s);if(!x.length)return out.push('nessuna presenza '+hm(s)+'-'+hm(e));
+  const i=x[0][0],u=x[x.length-1][1];
+  if((j===0||i>=f[j-1][1])&&i!==s)out.push('entrata '+hm(i)+': '+min(i-s,'prima','dopo'));
+  for(let k=1;k<x.length;k++)if(x[k][0]>x[k-1][1]&&x[k-1][1]>s&&x[k][0]<e)out.push('assente '+hm(x[k-1][1])+'-'+hm(x[k][0]));
+  if(u===9999)return;
+  if(j<f.length-1&&u>f[j+1][0])out.push('pausa delle '+hm(e)+' non timbrata');else if(u!==e)out.push('uscita '+hm(u)+': '+min(u-e,'prima','dopo'))});
+ for(const[a,b]of c)if(b!==9999&&!f.some(([s,e])=>a<e&&b>s))out.push('fuori orario '+hm(a)+'-'+hm(b));
+ return out.join('; ')}
 function mese(mm,dip,perm,tim,imp){const A=adesso(),[a,me]=mm.split('-').map(Number),cm=A.g.slice(0,7),ultimo=mm===cm?+A.g.slice(8):mm<cm?new Date(a,me,0).getDate():0,righe=[],tot=[];
  for(const d of dip){const T=[0,0,0,0],corr=[];let vis=false;
   for(let i=1;i<=ultimo;i++){const g=mm+'-'+('0'+i).slice(-2),tt=tim.filter(x=>x.dip_id===d.id&&x.g===g);if(!tt.length&&(g<d.dal||!d.attivo))continue;vis=true;
    const k=coppie(tt),f=fasce(d,g,perm),ap=apertura(d,g),prev=(ap&&ap.straordinario?fasce(d,g,perm,true):f).reduce((s,[x,y])=>s+y-x,0),lav=k.c.filter(x=>x[1]<9999).reduce((s,[x,y])=>s+y-x,0),oggi=g===A.g,inCorso=oggi&&(k.c.some(x=>x[1]===9999)||f.some(x=>x[1]>A.m));let diff=lav-prev;if(Math.abs(diff)<=imp.soglia)diff=0;
    const rotta=k.rotta&&!inCorso,escl=inCorso||rotta,v=[prev,lav,escl?0:Math.max(diff,0),escl?0:Math.max(-diff,0)];if(rotta)corr.push(g.slice(8)+'/'+g.slice(5,7));if(!rotta)v.forEach((n,j)=>T[j]+=n);
    const es=[];if(inCorso)es.push('In corso');else if(rotta)es.push('DA CORREGGERE');else{for(const[s,e]of f){const x=k.c.filter(([p,q])=>p<e&&q>s);if(!x.length)es.push('Assente');else{if(x[0][0]>s+imp.tr)es.push('In ritardo');if(x[x.length-1][1]<e-imp.tu)es.push('Uscita anticipata')}}if(!es.length)es.push(prev?'Regolare':lav?'Fuori turno':'Riposo')}if(ap)es.push('Apertura straordinaria');
-   righe.push([d.nome,g,tt.slice().sort((p,q)=>p.m-q.m).map(x=>x.tipo+' '+hm(x.m)).join('  '),...v,es.join(', ')])}
+   righe.push([d.nome,g,tt.slice().sort((p,q)=>p.m-q.m).map(x=>x.tipo+' '+hm(x.m)).join('  '),...v,es.join(', '),f.map(([s,e])=>hm(s)+'-'+hm(e)).join('  '),motivi(f,k.c)])}
   if(vis)tot.push({nome:d.nome,T,corr})}return{righe,tot}}
 //FINE
 const $=i=>document.getElementById(i),G=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'],STD='09:00-13:15,16:00-20:00',ore=n=>Math.floor(n/60)+':'+('0'+n%60).slice(-2);
@@ -66,10 +77,23 @@ function disegna(){const A=adesso(),oggi=A.g;
  tab('tp',['Chi','Dal','Al','Orario',''],perm.filter(p=>p.al>=oggi).map(p=>[nome(p.dip_id),p.dal,p.al,p.da?p.da.slice(0,5)+'-'+p.a.slice(0,5):'giornata',btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('permessi').delete().eq('id',p.id));carica()}})]));
  scelte('pn',['Tutti (chiusura)','']);scelte('an',['Tutti','']);if(!$('ag').value)$('ag').value=oggi;
  tab('tab_ap',['Chi','Giorno','Orario',''],APERTURE.slice(0,40).map(p=>[nome(p.dip_id),p.g,p.turni+(p.straordinario?' (straordinario)':''),btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('aperture').delete().eq('id',p.id));carica()}})]));scelte('tn');scelte('ds',['+ Nuovo dipendente','']);scheda();if(!$('mese').value)$('mese').value=oggi.slice(0,7);mostraMese();$('tr').value=imp.tr;$('tu').value=imp.tu;$('so').value=imp.soglia}
+function dettaglio(chi){const righe=ultimoMese.righe.filter(r=>r[0]===chi);
+ const colore=(t,c)=>{const s=document.createElement('b');s.textContent=t;s.style.color=c;return s};
+ $('dt').textContent=chi+' - '+$('mese').value.split('-').reverse().join('/');
+ tab('td',['Giorno','Previsto','Timbrature','Lavorate','Riepilogo'],righe.map(r=>{const[,g,t,prev,lav,ex,ma,es,orario,perche]=r,box=document.createElement('div');
+  if(es.includes('DA CORREGGERE'))box.append(colore('Da correggere: manca un’entrata o un’uscita, giorno escluso dal saldo','#a85b00'));
+  else if(es.includes('In corso'))box.append(colore('Giornata in corso','#10243a'));
+  else if(ex)box.append(colore('+'+ore(ex)+' straordinario','#16804a'));
+  else if(ma)box.append(colore('-'+ore(ma)+' da recuperare','#c0211f'));
+  else box.append(colore(prev||lav?'In pari':'Riposo','#555'));
+  const note=document.createElement('small');note.style.display='block';note.textContent=[es.includes('Apertura')?'apertura straordinaria':'',perche,!ex&&!ma&&perche&&!es.includes('CORREGGERE')&&!es.includes('In corso')?'(scostamenti entro la soglia)':''].filter(Boolean).join(' · ');box.append(note);
+  const giorno=new Date(g+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'});
+  return[giorno,(orario||'riposo')+(prev?' ('+ore(prev)+')':''),t||'-',ore(lav),box]}));
+ $('dlg').showModal()}
 async function mostraMese(){const mm=$('mese').value;if(!mm)return;msg('Calcolo…');const[a,me]=mm.split('-').map(Number),t=await timbri(mm+'-01',mm+'-'+new Date(a,me,0).getDate());msg();
  ultimoMese=mese(mm,dip,perm,t,imp);const col=(t,n)=>{const s=document.createElement('b');s.textContent=t;if(n)s.style.color=n>0?'#16804a':'#c0211f';return s};
- tab('tm',['Nome','Previste','Lavorate','Straordinario','Da recuperare','Saldo','Giorni da correggere'],ultimoMese.tot.map(r=>{const[pr,la,ex,ma]=r.T,s=ex-ma;return[r.nome,ore(pr),ore(la),col(ore(ex),ex?1:0),col(ore(ma),ma?-1:0),col((s>0?'+':s<0?'-':'')+ore(Math.abs(s)),s),r.corr.join(', ')||'-']}))}
-$('sm').onclick=mostraMese;
+ tab('tm',['Nome','Previste','Lavorate','Straordinario','Da recuperare','Saldo','Giorni da correggere'],ultimoMese.tot.map(r=>{const[pr,la,ex,ma]=r.T,s=ex-ma;return[btn(r.nome,()=>dettaglio(r.nome)),ore(pr),ore(la),col(ore(ex),ex?1:0),col(ore(ma),ma?-1:0),col((s>0?'+':s<0?'-':'')+ore(Math.abs(s)),s),r.corr.join(', ')||'-']}))}
+$('sm').onclick=mostraMese;$('chiudi').onclick=()=>$('dlg').close();
 $('csv').onclick=async()=>{if(!ultimoMese)await mostraMese();if(!ultimoMese)return;const q=s=>'"'+String(s).replaceAll('"','""')+'"',R=[['Dipendente','Data','Timbrature','Previste','Lavorate','Straordinario','Da recuperare','Esito'],
   ...ultimoMese.righe.map(r=>[r[0],r[1],r[2],...r.slice(3,7).map(ore),r[7]]),[],['RIEPILOGO'],...ultimoMese.tot.map(r=>[r.nome,'','',...r.T.map(ore),'Da correggere: '+r.corr.join(', ')])];
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+R.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'}));a.download='ore_'+$('mese').value+'.csv';a.click()};
