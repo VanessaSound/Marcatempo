@@ -5,10 +5,10 @@
 <div id="app" hidden><nav id="nav"></nav><p id="msg" role="status"></p>
 <section data-n="Oggi"><button id="agg">Aggiorna</button><h3>Situazione di oggi</h3><div class="s"><table id="to"></table></div><h3>Avvisi degli ultimi 7 giorni</h3><div class="s"><table id="ta"></table></div><h3>Timbrature di oggi</h3><div class="s"><table id="tt"></table></div></section>
 <section data-n="Ferie e permessi"><label>Chi <select id="pn"></select></label><label>Dal <input type="date" id="dal"></label><label>Al <input type="date" id="al"> (vuoto = un solo giorno)</label>
-<label>Solo dalle <input type="time" id="da"> alle <input type="time" id="a"> (vuoto = tutto il giorno)</label><button class="go" id="sp">Salva</button><div class="s"><table id="tp"></table></div></section>
-<section data-n="Aperture straordinarie"><p>Sostituisce l’orario della persona (o di tutti) nel giorno scelto: scrivi l’intera giornata.</p><label>Chi <select id="an"></select></label><label>Giorno <input type="date" id="ag"></label><label>Orario <input id="ao" size="26" value="09:00-13:15,16:00-20:00"></label><label><input type="checkbox" id="as" checked> Le ore oltre l’orario normale sono straordinario</label><button class="go" id="sa">Salva apertura</button><div class="s"><table id="tab_ap"></table></div></section>
+<label>Solo dalle <input type="time" id="da"> alle <input type="time" id="a"> (vuoto = tutto il giorno)</label><label><input type="checkbox" id="rec"> È un recupero di ore di apertura straordinaria</label><button class="go" id="sp">Salva</button><div class="s"><table id="tp"></table></div></section>
+<section data-n="Aperture straordinarie"><p>Sostituisce l’orario della persona (o di tutti) nel giorno scelto: scrivi l’intera giornata.</p><label>Chi <select id="an"></select></label><label>Giorno <input type="date" id="ag"></label><label>Orario <input id="ao" size="26" value="09:00-13:15,16:00-20:00"></label><p>Le ore lavorate fuori dall’orario normale non entrano in straordinario né nel saldo: sono contate a parte.</p><button class="go" id="sa">Salva apertura</button><div class="s"><table id="tab_ap"></table></div></section>
 <section data-n="Timbratura dimenticata"><label>Chi <select id="tn"></select></label><label>Giorno <input type="date" id="tg"></label><label>Ora <input type="time" id="th"></label><label>Tipo <select id="ty"><option value="E">Entrata</option><option value="U">Uscita</option></select></label><button class="go" id="st">Aggiungi</button></section>
-<section data-n="Ore del mese"><input type="month" id="mese"><button class="go" id="sm">Mostra</button><button id="csv">Scarica per Excel</button><button onclick="print()">Stampa</button><p>La giornata in corso entra nel saldo solo a fine turno.</p><div class="s"><table id="tm"></table></div></section>
+<section data-n="Ore del mese"><input type="month" id="mese"><button class="go" id="sm">Mostra</button><button id="csv">Scarica per Excel</button><button onclick="print()">Stampa</button><p>La giornata in corso entra nel saldo solo a fine turno.</p><div class="s"><table id="tm"></table></div><h3>Contatore aperture straordinarie (totale dall’inizio)</h3><div class="s"><table id="tc"></table></div></section>
 <dialog id="dlg"><h2 id="dt"></h2><button id="chiudi">Chiudi</button><div class="s"><table id="td"></table></div></dialog>
 <section data-n="Dipendenti"><label>Scegli <select id="ds"></select></label><label>Nome e cognome <input id="dn"></label><label>Codice <input id="dc" maxlength="8"></label><label>Controlli dal <input type="date" id="dd"></label><label><input type="checkbox" id="dat" checked> Attivo</label><div id="gg"></div><button class="go" id="sd">Salva</button>
 <h3>Inserimento di più persone</h3><textarea id="elenco" rows="4" cols="30" placeholder="Un nome e cognome per riga"></textarea><button id="imp">Inserisci con codici casuali</button></section>
@@ -39,14 +39,23 @@ function motivi(f,c){const out=[],min=(n,prima,dopo)=>Math.abs(n)+' min '+(n<0?p
   if(j<f.length-1&&u>f[j+1][0])out.push('pausa delle '+hm(e)+' non timbrata');else if(u!==e)out.push('uscita '+hm(u)+': '+min(u-e,'prima','dopo'))});
  for(const[a,b]of c)if(b!==9999&&!f.some(([s,e])=>a<e&&b>s))out.push('fuori orario '+hm(a)+'-'+hm(b));
  return out.join('; ')}
+const somma=f=>f.reduce((s,[a,b])=>s+b-a,0);
+// ore lavorate dentro un'apertura straordinaria e fuori dall'orario normale
+function oreApertura(d,g,perm,c){if(!apertura(d,g))return 0;const dentro=fs=>c.filter(([,b])=>b<9999).reduce((s,[a,b])=>s+fs.reduce((t,[x,y])=>t+Math.max(0,Math.min(b,y)-Math.max(a,x)),0),0);
+ return Math.max(0,dentro(fasce(d,g,perm))-dentro(fasce(d,g,perm,true)))}
+// contatore dall'inizio: maturate nelle aperture, godute con i permessi di recupero
+function contatore(dip,perm,tim,oggi){const altri=perm.filter(p=>!p.recupero);return dip.map(d=>{let mat=0,god=0;const mio=p=>!p.dip_id||p.dip_id===d.id;
+ for(const g of new Set(APERTURE.filter(a=>a.g<=oggi&&mio(a)).map(a=>a.g))){const k=coppie(tim.filter(x=>x.dip_id===d.id&&x.g===g));if(g===oggi||!k.rotta)mat+=oreApertura(d,g,perm,k.c)}
+ const giorni=new Set();for(const p of perm.filter(p=>p.recupero&&mio(p)))for(const t=new Date(p.dal+'T12:00:00Z');t.toISOString().slice(0,10)<=p.al;t.setUTCDate(t.getUTCDate()+1))giorni.add(t.toISOString().slice(0,10));
+ for(const g of giorni)god+=somma(fasce(d,g,altri,true))-somma(fasce(d,g,perm,true));return{id:d.id,nome:d.nome,mat,god}}).filter(r=>r.mat||r.god)}
 function mese(mm,dip,perm,tim,imp){const A=adesso(),[a,me]=mm.split('-').map(Number),cm=A.g.slice(0,7),ultimo=mm===cm?+A.g.slice(8):mm<cm?new Date(a,me,0).getDate():0,righe=[],tot=[];
- for(const d of dip){const T=[0,0,0,0],corr=[];let vis=false;
+ for(const d of dip){const T=[0,0,0,0],corr=[];let totAp=0;let vis=false;
   for(let i=1;i<=ultimo;i++){const g=mm+'-'+('0'+i).slice(-2),tt=tim.filter(x=>x.dip_id===d.id&&x.g===g);if(!tt.length&&(g<d.dal||!d.attivo))continue;vis=true;
-   const k=coppie(tt),f=fasce(d,g,perm),ap=apertura(d,g),prev=(ap&&ap.straordinario?fasce(d,g,perm,true):f).reduce((s,[x,y])=>s+y-x,0),lav=k.c.filter(x=>x[1]<9999).reduce((s,[x,y])=>s+y-x,0),oggi=g===A.g,inCorso=oggi&&(k.c.some(x=>x[1]===9999)||f.some(x=>x[1]>A.m));let diff=lav-prev;if(Math.abs(diff)<=imp.soglia)diff=0;
-   const rotta=k.rotta&&!inCorso,escl=inCorso||rotta,v=[prev,lav,escl?0:Math.max(diff,0),escl?0:Math.max(-diff,0)];if(rotta)corr.push(g.slice(8)+'/'+g.slice(5,7));if(!rotta)v.forEach((n,j)=>T[j]+=n);
+   const k=coppie(tt),f=fasce(d,g,perm),ap=apertura(d,g),base=ap?fasce(d,g,perm,true):f,prev=base.reduce((s,[x,y])=>s+y-x,0),lav=k.c.filter(x=>x[1]<9999).reduce((s,[x,y])=>s+y-x,0),oggi=g===A.g,inCorso=oggi&&(k.c.some(x=>x[1]===9999)||f.some(x=>x[1]>A.m));oreAp=oreApertura(d,g,perm,k.c);let diff=lav-oreAp-prev;if(Math.abs(diff)<=imp.soglia)diff=0;
+   const rotta=k.rotta&&!inCorso,escl=inCorso||rotta,v=[prev,lav,escl?0:Math.max(diff,0),escl?0:Math.max(-diff,0)];if(rotta)corr.push(g.slice(8)+'/'+g.slice(5,7));if(!rotta){v.forEach((n,j)=>T[j]+=n);totAp+=oreAp}
    const es=[];if(inCorso)es.push('In corso');else if(rotta)es.push('DA CORREGGERE');else{for(const[s,e]of f){const x=k.c.filter(([p,q])=>p<e&&q>s);if(!x.length)es.push('Assente');else{if(x[0][0]>s+imp.tr)es.push('In ritardo');if(x[x.length-1][1]<e-imp.tu)es.push('Uscita anticipata')}}if(!es.length)es.push(prev?'Regolare':lav?'Fuori turno':'Riposo')}if(ap)es.push('Apertura straordinaria');
-   righe.push([d.nome,g,tt.slice().sort((p,q)=>p.m-q.m).map(x=>x.tipo+' '+hm(x.m)).join('  '),...v,es.join(', '),f.map(([s,e])=>hm(s)+'-'+hm(e)).join('  '),motivi(f,k.c)])}
-  if(vis)tot.push({nome:d.nome,T,corr})}return{righe,tot}}
+   righe.push([d.nome,g,tt.slice().sort((p,q)=>p.m-q.m).map(x=>x.tipo+' '+hm(x.m)).join('  '),...v,es.join(', '),f.map(([s,e])=>hm(s)+'-'+hm(e)).join('  '),motivi(f,k.c),rotta?0:oreAp])}
+  if(vis)tot.push({nome:d.nome,T,corr,ap:totAp})}return{righe,tot}}
 //FINE
 const $=i=>document.getElementById(i),G=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'],STD='09:00-13:15,16:00-20:00',ore=n=>Math.floor(n/60)+':'+('0'+n%60).slice(-2);
 const giorniFa=n=>{const d=new Date(adesso().g+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -74,34 +83,37 @@ function disegna(){const A=adesso(),oggi=A.g;
   let s='Non di turno';if(u)s=u.tipo==='E'?'Presente':'Uscito';else if(f.length)s=A.m>f[0][0]+imp.tr?'NON ENTRATO':'Atteso alle '+hm(f[0][0]);return[d.nome,s,t.map(x=>x.tipo+' '+hm(x.m)).join('  ')]}));
  const av=[];for(let n=6;n>=0;n--){const g=giorniFa(-n);av.push(...avvisi(g,n?1440:A.m,dip,perm,tim,imp))}tab('ta',['Giorno','Nome','Avviso','Turno'],av.reverse());
  tab('tt',['Nome','Tipo','Ora',''],tim.filter(x=>x.g===oggi).sort((a,b)=>b.m-a.m).map(x=>[nome(x.dip_id),x.tipo==='E'?'Entrata':'Uscita',hm(x.m),x.foto?btn('Foto',async()=>{const r=await db.storage.from('foto').createSignedUrl(x.foto,60);if(r.data)open(r.data.signedUrl);else alert('Foto non disponibile')}):x.manuale?'inserita a mano':'senza foto']));
- tab('tp',['Chi','Dal','Al','Orario',''],perm.filter(p=>p.al>=oggi).map(p=>[nome(p.dip_id),p.dal,p.al,p.da?p.da.slice(0,5)+'-'+p.a.slice(0,5):'giornata',btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('permessi').delete().eq('id',p.id));carica()}})]));
+ tab('tp',['Chi','Dal','Al','Orario',''],perm.filter(p=>p.al>=oggi).map(p=>[nome(p.dip_id),p.dal,p.al,(p.da?p.da.slice(0,5)+'-'+p.a.slice(0,5):'giornata')+(p.recupero?' (recupero)':''),btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('permessi').delete().eq('id',p.id));carica()}})]));
  scelte('pn',['Tutti (chiusura)','']);scelte('an',['Tutti','']);if(!$('ag').value)$('ag').value=oggi;
- tab('tab_ap',['Chi','Giorno','Orario',''],APERTURE.slice(0,40).map(p=>[nome(p.dip_id),p.g,p.turni+(p.straordinario?' (straordinario)':''),btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('aperture').delete().eq('id',p.id));carica()}})]));scelte('tn');scelte('ds',['+ Nuovo dipendente','']);scheda();if(!$('mese').value)$('mese').value=oggi.slice(0,7);mostraMese();$('tr').value=imp.tr;$('tu').value=imp.tu;$('so').value=imp.soglia}
+ tab('tab_ap',['Chi','Giorno','Orario',''],APERTURE.slice(0,40).map(p=>[nome(p.dip_id),p.g,p.turni,btn('Elimina',async()=>{if(confirm('Eliminare?')){await ok(db.from('aperture').delete().eq('id',p.id));carica()}})]));scelte('tn');scelte('ds',['+ Nuovo dipendente','']);scheda();if(!$('mese').value)$('mese').value=oggi.slice(0,7);mostraMese();$('tr').value=imp.tr;$('tu').value=imp.tu;$('so').value=imp.soglia}
 function dettaglio(chi){const righe=ultimoMese.righe.filter(r=>r[0]===chi);
  const colore=(t,c)=>{const s=document.createElement('b');s.textContent=t;s.style.color=c;return s};
  $('dt').textContent=chi+' - '+$('mese').value.split('-').reverse().join('/');
- tab('td',['Giorno','Previsto','Timbrature','Lavorate','Riepilogo'],righe.map(r=>{const[,g,t,prev,lav,ex,ma,es,orario,perche]=r,box=document.createElement('div');
+ tab('td',['Giorno','Previsto','Timbrature','Lavorate','Riepilogo'],righe.map(r=>{const[,g,t,prev,lav,ex,ma,es,orario,perche,oreAp]=r,box=document.createElement('div');
   if(es.includes('DA CORREGGERE'))box.append(colore('Da correggere: manca un’entrata o un’uscita, giorno escluso dal saldo','#a85b00'));
   else if(es.includes('In corso'))box.append(colore('Giornata in corso','#10243a'));
   else if(ex)box.append(colore('+'+ore(ex)+' straordinario','#16804a'));
   else if(ma)box.append(colore('-'+ore(ma)+' da recuperare','#c0211f'));
   else box.append(colore(prev||lav?'In pari':'Riposo','#555'));
-  const note=document.createElement('small');note.style.display='block';note.textContent=[es.includes('Apertura')?'apertura straordinaria':'',perche,!ex&&!ma&&perche&&!es.includes('CORREGGERE')&&!es.includes('In corso')?'(scostamenti entro la soglia)':''].filter(Boolean).join(' · ');box.append(note);
+  const note=document.createElement('small');note.style.display='block';note.textContent=[es.includes('Apertura')?'apertura straordinaria':'',perche,!ex&&!ma&&perche&&!es.includes('CORREGGERE')&&!es.includes('In corso')?'(scostamenti entro la soglia)':''].filter(Boolean).join(' · ');box.append(note);if(oreAp){const x=colore(ore(oreAp)+' di apertura straordinaria (conteggiate a parte)','#1f5fa8');x.style.display='block';box.append(x)}
   const giorno=new Date(g+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'});
-  return[giorno,(orario||'riposo')+(prev?' ('+ore(prev)+')':''),t||'-',ore(lav),box]}));
+  return[giorno,(orario||'riposo')+(prev?' ('+ore(prev)+(es.includes('Apertura')?' ordinarie':'')+')':''),t||'-',ore(lav),box]}));
  $('dlg').showModal()}
-async function mostraMese(){const mm=$('mese').value;if(!mm)return;msg('Calcolo…');const[a,me]=mm.split('-').map(Number),t=await timbri(mm+'-01',mm+'-'+new Date(a,me,0).getDate());msg();
+async function mostraContatore(){const giorni=[...new Set(APERTURE.map(a=>a.g))],t=[];
+ for(let i=0;giorni.length;i+=1000){const d=await ok(db.from('timbrature').select('*').in('g',giorni).order('id').range(i,i+999));t.push(...d);if(d.length<1000)break}
+ tab('tc',['Nome','Maturate','Godute o programmate','Da godere'],contatore(dip,perm,t,adesso().g).map(r=>{const s=r.mat-r.god,b=document.createElement('b');b.textContent=(s<0?'-':'')+ore(Math.abs(s));b.style.color=s<0?'#c0211f':'#1f5fa8';return[r.nome,ore(r.mat),ore(r.god),b]}))}
+async function mostraMese(){mostraContatore();const mm=$('mese').value;if(!mm)return;msg('Calcolo…');const[a,me]=mm.split('-').map(Number),t=await timbri(mm+'-01',mm+'-'+new Date(a,me,0).getDate());msg();
  ultimoMese=mese(mm,dip,perm,t,imp);const col=(t,n)=>{const s=document.createElement('b');s.textContent=t;if(n)s.style.color=n>0?'#16804a':'#c0211f';return s};
- tab('tm',['Nome','Previste','Lavorate','Straordinario','Da recuperare','Saldo','Giorni da correggere'],ultimoMese.tot.map(r=>{const[pr,la,ex,ma]=r.T,s=ex-ma;return[btn(r.nome,()=>dettaglio(r.nome)),ore(pr),ore(la),col(ore(ex),ex?1:0),col(ore(ma),ma?-1:0),col((s>0?'+':s<0?'-':'')+ore(Math.abs(s)),s),r.corr.join(', ')||'-']}))}
+ tab('tm',['Nome','Previste','Lavorate','Straordinario','Da recuperare','Saldo','Aperture straord.','Giorni da correggere'],ultimoMese.tot.map(r=>{const[pr,la,ex,ma]=r.T,s=ex-ma;return[btn(r.nome,()=>dettaglio(r.nome)),ore(pr),ore(la),col(ore(ex),ex?1:0),col(ore(ma),ma?-1:0),col((s>0?'+':s<0?'-':'')+ore(Math.abs(s)),s),ore(r.ap),r.corr.join(', ')||'-']}))}
 $('sm').onclick=mostraMese;$('chiudi').onclick=()=>$('dlg').close();
-$('csv').onclick=async()=>{if(!ultimoMese)await mostraMese();if(!ultimoMese)return;const q=s=>'"'+String(s).replaceAll('"','""')+'"',R=[['Dipendente','Data','Timbrature','Previste','Lavorate','Straordinario','Da recuperare','Esito'],
-  ...ultimoMese.righe.map(r=>[r[0],r[1],r[2],...r.slice(3,7).map(ore),r[7]]),[],['RIEPILOGO'],...ultimoMese.tot.map(r=>[r.nome,'','',...r.T.map(ore),'Da correggere: '+r.corr.join(', ')])];
+$('csv').onclick=async()=>{if(!ultimoMese)await mostraMese();if(!ultimoMese)return;const q=s=>'"'+String(s).replaceAll('"','""')+'"',R=[['Dipendente','Data','Timbrature','Previste','Lavorate','Straordinario','Da recuperare','Esito','Aperture straordinarie'],
+  ...ultimoMese.righe.map(r=>[r[0],r[1],r[2],...r.slice(3,7).map(ore),r[7],ore(r[10])]),[],['RIEPILOGO'],...ultimoMese.tot.map(r=>[r.nome,'','',...r.T.map(ore),'Da correggere: '+r.corr.join(', '),ore(r.ap)])];
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+R.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'}));a.download='ore_'+$('mese').value+'.csv';a.click()};
 $('ds').onchange=scheda;$('agg').onclick=carica;
 $('sa').onclick=async()=>{const g=$('ag').value,t=$('ao').value.replaceAll(' ','');if(!g||!/^\d\d:\d\d-\d\d:\d\d(,\d\d:\d\d-\d\d:\d\d)*$/.test(t))return alert('Indica il giorno e un orario come 09:00-13:15,16:00-20:00');
  const id=$('an').value||null,vecchia=APERTURE.find(a=>a.g===g&&a.dip_id===id);if(vecchia)await ok(db.from('aperture').delete().eq('id',vecchia.id));
- await ok(db.from('aperture').insert({dip_id:id,g,turni:t,straordinario:$('as').checked}));ultimoMese=null;msg('Apertura salvata');carica()};
-$('sp').onclick=async()=>{if(!$('dal').value)return alert('Indica la data');await ok(db.from('permessi').insert({dip_id:$('pn').value||null,dal:$('dal').value,al:$('al').value||$('dal').value,da:$('da').value||null,a:$('a').value||null}));msg('Salvato');carica()};
+ await ok(db.from('aperture').insert({dip_id:id,g,turni:t}));ultimoMese=null;msg('Apertura salvata');carica()};
+$('sp').onclick=async()=>{if(!$('dal').value)return alert('Indica la data');await ok(db.from('permessi').insert({dip_id:$('pn').value||null,dal:$('dal').value,al:$('al').value||$('dal').value,da:$('da').value||null,a:$('a').value||null,recupero:$('rec').checked}));$('rec').checked=false;msg('Salvato');carica()};
 $('st').onclick=async()=>{if(!$('tg').value||!$('th').value||$('tg').value>adesso().g)return alert('Indica giorno e ora');await ok(db.from('timbrature').insert({dip_id:$('tn').value,tipo:$('ty').value,g:$('tg').value,m:mins($('th').value),manuale:true}));msg('Timbratura aggiunta');carica()};
 $('sd').onclick=async()=>{const n=$('dn').value.trim().toUpperCase(),c=$('dc').value,turni=G.map((g,i)=>$('g'+i).value.trim()),id=$('ds').value;
  if(!n||!/^\d{4,8}$/.test(c)||dip.some(d=>d.id!==id&&d.codice===c))return alert('Serve un nome e un codice unico di 4-8 cifre');
